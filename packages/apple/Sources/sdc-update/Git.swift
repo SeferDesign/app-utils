@@ -1,0 +1,56 @@
+import Foundation
+import SDCUpdateCore
+
+/// Runs a program and gives back what it printed; a failure carries its first line.
+@discardableResult
+func run(_ program: String, _ arguments: [String], in folder: URL? = nil) throws -> String {
+    let process = Process()
+    process.executableURL = URL(filePath: "/usr/bin/env")
+    process.arguments = [program] + arguments
+    process.currentDirectoryURL = folder
+    // Nobody is there to answer a password prompt.
+    process.environment = ProcessInfo.processInfo.environment.merging(["GIT_TERMINAL_PROMPT": "0", "GIT_SSH_COMMAND": "ssh -o BatchMode=yes -o ConnectTimeout=10"]) { _, new in new }
+    let output = Pipe(), errors = Pipe()
+    process.standardOutput = output
+    process.standardError = errors
+    process.standardInput = FileHandle.nullDevice
+    try process.run()
+    let said = output.fileHandleForReading.readDataToEndOfFile()
+    let complained = errors.fileHandleForReading.readDataToEndOfFile()
+    process.waitUntilExit()
+    guard process.terminationStatus == 0 else {
+        let reason = String(decoding: complained, as: UTF8.self).split(separator: "\n").first.map(String.init) ?? "no output"
+        throw Failure("\(program) \(arguments.first ?? "") failed: \(reason)")
+    }
+    return String(decoding: said, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+}
+
+enum Git {
+    static func branch(_ repo: URL) throws -> String { try run("git", ["rev-parse", "--abbrev-ref", "HEAD"], in: repo) }
+
+    /// The remote's default branch (`main`, `master`).
+    static func defaultBranch(_ repo: URL) -> String {
+        let head = (try? run("git", ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], in: repo)) ?? "origin/main"
+        return head.hasPrefix("origin/") ? String(head.dropFirst("origin/".count)) : head
+    }
+
+    static func isDirty(_ repo: URL) throws -> Bool { try !run("git", ["status", "--porcelain", "--untracked-files=no"], in: repo).isEmpty }
+
+    /// The newest `YYYY.MM.NNN` tag at the remote.
+    static func latestRelease(_ repo: URL) throws -> Release? {
+        let refs = try run("git", ["ls-remote", "--tags", "--refs", "origin"], in: repo)
+        guard let version = newest(refs) else { return nil }
+        let remote = (try? run("git", ["remote", "get-url", "origin"], in: repo)) ?? ""
+        return Release(version: version, url: releasePage(remote: remote, version: version))
+    }
+
+    static func newest(_ refs: String) -> String? {
+        refs.split(separator: "\n").compactMap { $0.split(separator: "/").last.map(String.init) }
+            .filter { BuildStatus.numbers($0) != nil }.max()
+    }
+
+    static func releasePage(remote: String, version: String) -> String? {
+        guard let match = remote.firstMatch(of: /github\.com[:\/]([\w.-]+)\/([\w.-]+?)(\.git)?\/?$/) else { return nil }
+        return "https://github.com/\(match.1)/\(match.2)/releases/tag/\(version)"
+    }
+}

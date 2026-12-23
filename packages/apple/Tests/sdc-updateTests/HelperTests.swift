@@ -1,0 +1,94 @@
+import Foundation
+import SDCUpdateCore
+import Testing
+@testable import sdc_update
+
+private func git(_ arguments: [String], in folder: URL) throws {
+    try run("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false"] + arguments, in: folder)
+}
+
+/// A clone of a made-up app whose `make install-mac` only says so, with a release tagged at its origin.
+private func world(makefile: String = "install-mac:\n\t@echo 'Building App (Release): done'\n\ninstall-broken:\n\t@echo no certificate >&2; exit 3\n") throws -> (clone: URL, registry: Registry, exchange: Exchange) {
+    let root = URL.temporaryDirectory.appending(path: "sdc-update-\(UUID().uuidString)", directoryHint: .isDirectory)
+    let origin = root.appending(path: "origin", directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: origin.appending(path: "apple"), withIntermediateDirectories: true)
+    try git(["init", "-q", "-b", "trunk"], in: origin)
+    try makefile.write(to: origin.appending(path: "apple/Makefile"), atomically: true, encoding: .utf8)
+    try git(["add", "."], in: origin)
+    try git(["commit", "-q", "-m", "first"], in: origin)
+    try git(["tag", "2026.12.002"], in: origin)
+    try git(["clone", "-q", "origin", "clone"], in: root)
+    let clone = root.appending(path: "clone", directoryHint: .isDirectory)
+    return (clone, Registry(home: root.appending(path: "home")), Exchange(folder: root.appending(path: "group")))
+}
+
+private func answer(_ request: UpdateRequest, _ world: (clone: URL, registry: Registry, exchange: Exchange)) throws -> UpdateStatus {
+    try world.exchange.send(request)
+    try Helper(exchange: world.exchange, registry: world.registry, tick: 0.05).run(untilIdle: true)
+    let status = try #require(world.exchange.status(for: request.app))
+    #expect(status.request == request.id)
+    return status
+}
+
+private let app = "com.example.app"
+
+@Test func aCheckFindsTheNewestTagAndAnUpdateBuildsTheDefaultBranch() throws {
+    let w = try world()
+    try w.registry.register(app: app, repo: w.clone, make: "install-mac")
+    #expect(try answer(UpdateRequest(app: app, action: .check, running: "dev"), w).latest?.version == "2026.12.002")
+    let done = try answer(UpdateRequest(app: app, action: .update, running: "dev"), w)
+    #expect(done.state == .done, "\(done.message ?? "")")
+}
+
+@Test func anotherBranchIsAskedAboutAndUncommittedChangesAreRefused() throws {
+    let w = try world()
+    try w.registry.register(app: app, repo: w.clone, make: "install-mac")
+    try git(["checkout", "-q", "-b", "topic"], in: w.clone)
+    let asked = try answer(UpdateRequest(app: app, action: .update, running: "dev"), w)
+    #expect(asked.state == .needsSwitch && asked.branch == "topic" && asked.defaultBranch == "trunk")
+    #expect(try answer(UpdateRequest(app: app, action: .update, running: "dev", switchBranch: true), w).state == .done)
+    try "x".write(to: w.clone.appending(path: "apple/Makefile"), atomically: true, encoding: .utf8)
+    #expect(try answer(UpdateRequest(app: app, action: .update, running: "dev"), w).message?.contains("uncommitted") == true)
+}
+
+@Test func aFailedBuildSaysWhyAndAnUnregisteredAppIsRefused() throws {
+    let w = try world()
+    try w.registry.register(app: app, repo: w.clone, make: "install-broken")
+    let failed = try answer(UpdateRequest(app: app, action: .update, running: "dev"), w)
+    #expect(failed.state == .failed && failed.message?.contains("no certificate") == true)
+    #expect(try answer(UpdateRequest(app: "com.example.other", action: .check, running: "dev"), w).message?.contains("not registered") == true)
+    #expect(throws: (any Error).self) { try w.registry.register(app: app, repo: w.clone, make: "x; rm -rf /") }
+}
+
+@Test func theProgressFollowsTheOutput() {
+    let progress = BuildProgress(name: "App", expected: 100)
+    let start = Date()
+    #expect(progress.current(at: start).text == "Pulling…")
+    progress.read("@sdc:build", at: start)
+    #expect(abs(progress.current(at: start.addingTimeInterval(50)).fraction - 0.45) < 0.001)
+    progress.read("Building App (Release): done", at: start.addingTimeInterval(60))
+    #expect(progress.current().text == "Installing…")
+    #expect(progress.built == 60)
+    progress.read("@sdc:step 0.92 Updating the command…")
+    #expect(progress.current() == UpdateProgress(fraction: 0.92, text: "Updating the command…"))
+}
+
+@Test func onlyDevelopmentIdentitiesAreTriedAndEachOnce() {
+    let listing = """
+      1) 29060C4C1D74114D455BC782D7C14DDC335253EE "Apple Development: a@example.com (AAAAAAAAAA)"
+      2) 8A713A2CF1ADF4CA524E5E63A0420AA4DC27CC66 "Developer ID Application: Example (BBBBBBBBBB)"
+      3) 29060C4C1D74114D455BC782D7C14DDC335253EE "Apple Development: a@example.com (AAAAAAAAAA)"
+    """
+    #expect(Installer.developmentIdentities(listing) == ["29060C4C1D74114D455BC782D7C14DDC335253EE"])
+}
+
+@Test func theJobsPathKeepsOnlyWhatWillStillBeThere() throws {
+    let root = URL.temporaryDirectory.appending(path: "sdc-path-\(UUID().uuidString)", directoryHint: .isDirectory)
+    let real = root.appending(path: "real"), shells = root.appending(path: ".local/state")
+    try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
+    try FileManager.default.createDirectory(at: shells, withIntermediateDirectories: true)
+    try FileManager.default.createSymbolicLink(at: shells.appending(path: "shell"), withDestinationURL: real)
+    try FileManager.default.createSymbolicLink(at: root.appending(path: "opt"), withDestinationURL: real)
+    let kept = Installer.lastingPath("\(shells.path)/shell:\(root.path)/opt:\(root.path)/gone:/usr/bin:/usr/bin").split(separator: ":")
+    #expect(kept.count == 3 && kept[0].hasSuffix("/real") && kept[1].hasSuffix("/opt") && kept[2] == "/usr/bin")
+}

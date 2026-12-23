@@ -1,0 +1,6 @@
+.build/
+.swiftpm/
+.DS_Store
+# `swift package edit brand --path ../brand` links the local checkout here
+packages/brand
+Package.resolved

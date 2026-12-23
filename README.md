@@ -1,0 +1,36 @@
+# app-utils
+
+Shared utilities for Sefer Design Co. apps, as a Swift package. So far one: updating an app from its own checkout on your Mac.
+
+| Product | What it is |
+| --- | --- |
+| `SDCUpdate` | What an app links: which release it is, the periodic check, progress and toasts |
+| `sdc-update` | The Mac helper that pulls and builds, installed once for every app |
+
+The controls themselves (`SidebarStatusLine`, `StepProgressBar`, `Toast`) are `SeferUI`'s, in [brand](https://github.com/SeferDesign/brand).
+
+## The helper
+
+```sh
+make install TEAM=ABCDE12345   # builds, signs, and loads a background job that waits for an app to ask
+~/.sdc-update/bin/sdc-update list   # the apps it may build
+```
+
+Its log is `~/.sdc-update/sdc-update.log`.
+
+## Adding it to an app
+
+See [docs/adopting.md](docs/adopting.md).
+
+## How it works
+
+A sandboxed app cannot run `git` or `make`. It writes a request into an app group folder that only your team's apps can reach, which `sdc-update` looks at once a second and answers in. (launchd cannot start it on demand: it does not see files arrive there.) A request names an app, never a path or a command: those come from the helper's own registry (`~/.sdc-update/apps.json`).
+
+- **Check:** the newest `YYYY.MM.NNN` tag at the checkout's remote.
+- **Update:** refuses uncommitted changes, asks before leaving another branch, then checks out the default branch, pulls and runs `make -C apple <target>`.
+
+Updating a phone is not covered: a phone cannot reach the Mac's folder. An app with its own server can give `AppUpdater` another `UpdateBackend`.
+
+## Releasing
+
+`scripts/release.sh [--push]` tags `vYEAR.MONTH.N`.
