@@ -1,6 +1,7 @@
 import Foundation
 import Observation
-import SDCUpdateCore
+// Apps name these types when they give an `UpdateBackend` of their own.
+@_exported import SDCUpdateCore
 import SeferUI
 
 /// An update that found the checkout on a branch other than the default one.
@@ -47,6 +48,9 @@ public final class AppUpdater {
             do { try await Task.sleep(for: Self.checkEvery) } catch { return }
         }
     }
+
+    /// For a newer release the app heard of some other way (its own server's news).
+    public func found(_ latest: Release?) { status = BuildStatus.of(running: running, latest: latest) }
 
     /// Looks now and says what it found.
     public func checkForUpdate() async { await check(quietly: false) }
