@@ -2,7 +2,7 @@
 import PackageDescription
 
 // Shared utilities for Sefer Design Co. apps. So far, updating an app from its own checkout on your Mac:
-//   SDCUpdate:  what an app links: the version line, the update check, progress and toasts.
+//   SDCUpdate:  what an app links: the version line, the update check, progress and messages.
 //   sdc-update: the Mac helper that does the pulling and building, installed once for every app.
 // SwiftPM reads a remote package's manifest from the root of the repo, so this file stays here and points into packages/apple.
 let package = Package(
@@ -13,7 +13,7 @@ let package = Package(
         .executable(name: "sdc-update", targets: ["sdc-update"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/SeferDesign/brand", from: "2026.12.3"),
+        .package(url: "https://github.com/SeferDesign/brand", from: "2026.12.5"),
     ],
     targets: [
         .target(name: "SDCUpdateCore", path: "packages/apple/Sources/SDCUpdateCore"),

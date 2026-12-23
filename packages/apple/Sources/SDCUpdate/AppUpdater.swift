@@ -11,7 +11,7 @@ public struct BranchQuestion: Equatable, Sendable {
 }
 
 /// Where this build stands, and what is being done about it. Make one for the app, give it to `.appUpdates(_:)` and put an
-/// `UpdateStatusLine` at the foot of the sidebar.
+/// `UpdateStatusLine` at the foot of the sidebar. What it has to say shows in that line, or as a toast while none is on screen.
 @MainActor @Observable
 public final class AppUpdater {
     /// How often an app on screen looks for a newer release.
@@ -26,6 +26,9 @@ public final class AppUpdater {
     public private(set) var progress: UpdateProgress?
     public var toast: Toast?
     public var branchQuestion: BranchQuestion?
+    /// Each status line in a view, asked whether it can be seen: a collapsed sidebar keeps its views, hidden.
+    @ObservationIgnored var lines: [UUID: @MainActor () -> Bool] = [:]
+    var isLineShowing: Bool { lines.values.contains { $0() } }
     private let backend: (any UpdateBackend)?
 
     /// `running` and `branch` are the build's own, from Info.plist (`SDCVersion`, `SDCBranch`).

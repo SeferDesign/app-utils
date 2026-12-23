@@ -4,7 +4,7 @@ Shared utilities for Sefer Design Co. apps, as a Swift package. So far one: upda
 
 | Product | What it is |
 | --- | --- |
-| `SDCUpdate` | What an app links: which release it is, the periodic check, progress and toasts |
+| `SDCUpdate` | What an app links: which release it is, the periodic check, progress and messages (in the sidebar, or a toast without one) |
 | `sdc-update` | The Mac helper that pulls and builds, installed once for every app |
 
 The controls themselves (`SidebarStatusLine`, `StepProgressBar`, `Toast`) are `SeferUI`'s, in [brand](https://github.com/SeferDesign/brand).

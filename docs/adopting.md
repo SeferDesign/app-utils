@@ -13,7 +13,7 @@ The app needs `YYYY.MM.NNN` release tags, an `apple/Makefile` target that instal
 
    @State private var updater = AppUpdater(name: "Biz")
 
-   RootView().appUpdates(updater)     // once: toasts, the branch question, the periodic check
+   RootView().appUpdates(updater)     // once: the branch question, the periodic check, toasts where there is no sidebar
    UpdateStatusLine(updater)          // at the foot of the sidebar
    ```
 
