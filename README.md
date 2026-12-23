@@ -33,4 +33,4 @@ Updating a phone is not covered: a phone cannot reach the Mac's folder. An app w
 
 ## Releasing
 
-`scripts/release.sh [--push]` tags `vYEAR.MONTH.N`.
+`scripts/release.sh [--push]` tags `vYEAR.MONTH.N`. Pushing the tag creates the GitHub release and its notes.

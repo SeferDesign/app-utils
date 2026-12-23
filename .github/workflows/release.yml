@@ -1,0 +1,25 @@
+name: Release
+
+# A tag like v2026.12.1 (made by `scripts/release.sh --push`) gets a GitHub release, which GitHub marks "Latest". SwiftPM needs only the tag.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the notes need the history back to the previous tag
+      - name: Create the release
+        # The commit subjects since the previous tag, then GitHub's own notes (pull requests and the compare link).
+        run: |
+          previous="$(git describe --tags --abbrev=0 --match 'v*' "${GITHUB_REF_NAME}^" 2>/dev/null || true)"
+          notes="$(git log --no-merges --format='- %s' "${previous:+$previous..}${GITHUB_REF_NAME}")"
+          gh release create "${GITHUB_REF_NAME}" --verify-tag --title "${GITHUB_REF_NAME}" --notes "$notes" --generate-notes ${previous:+--notes-start-tag "$previous"}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
