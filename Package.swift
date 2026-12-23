@@ -13,7 +13,7 @@ let package = Package(
         .executable(name: "sdc-update", targets: ["sdc-update"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/SeferDesign/brand", from: "2026.12.5"),
+        .package(url: "https://github.com/SeferDesign/brand", from: "2026.12.6"),
     ],
     targets: [
         .target(name: "SDCUpdateCore", path: "packages/apple/Sources/SDCUpdateCore"),

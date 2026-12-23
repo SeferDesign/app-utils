@@ -45,7 +45,7 @@ public struct UpdateStatusLine: View {
                 .padding(.horizontal, SidebarMetrics.rowPadding).padding(.vertical, 4)
         } else if let message {
             SidebarStatusLine(message.text, icon: message.kind == .failure ? "triangle-alert" : "circle-check",
-                              tone: message.kind == .failure ? .attention : .muted,
+                              tone: message.kind == .failure ? .danger : message.action == nil ? .success : .muted,
                               trailingIcon: message.action == nil ? nil : "download", lines: 6) {
                 updater.toast = nil
                 message.action?.perform()
