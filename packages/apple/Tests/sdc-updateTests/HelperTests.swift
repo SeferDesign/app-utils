@@ -92,3 +92,12 @@ private let app = "com.example.app"
     let kept = Installer.lastingPath("\(shells.path)/shell:\(root.path)/opt:\(root.path)/gone:/usr/bin:/usr/bin").split(separator: ":")
     #expect(kept.count == 3 && kept[0].hasSuffix("/real") && kept[1].hasSuffix("/opt") && kept[2] == "/usr/bin")
 }
+
+/// launchd keeps the helper running for weeks and it runs git on every check, so a pipe left open adds up until nothing can be written.
+@Test func runningAProgramLeavesNothingOpen() throws {
+    func open() -> Int { (0..<10_000).reduce(0) { $0 + (fcntl(Int32($1), F_GETFD) != -1 ? 1 : 0) } }
+    let before = open()
+    for _ in 0..<60 { try run("true", []) }
+    // Other tests run alongside and hold a few of their own.
+    #expect(open() - before < 30)
+}

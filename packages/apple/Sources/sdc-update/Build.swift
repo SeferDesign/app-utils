@@ -100,6 +100,7 @@ final class Build: Sendable {
                 }
             }
             take(rest)
+            close(output)
             process.waitUntilExit()
             let result: Result<Void, Failure> = process.terminationStatus == 0 ? .success(()) : .failure(Failure(Self.tail(said)))
             ended.withLock { $0 = result }

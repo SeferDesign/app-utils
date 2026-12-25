@@ -13,6 +13,8 @@ func run(_ program: String, _ arguments: [String], in folder: URL? = nil) throws
     let output = Pipe(), errors = Pipe()
     process.standardOutput = output
     process.standardError = errors
+    // A Pipe stays open until something releases it, which in a loop that never returns may be never.
+    defer { close(output); close(errors) }
     process.standardInput = FileHandle.nullDevice
     try process.run()
     let said = output.fileHandleForReading.readDataToEndOfFile()
@@ -23,6 +25,11 @@ func run(_ program: String, _ arguments: [String], in folder: URL? = nil) throws
         throw Failure("\(program) \(arguments.first ?? "") failed: \(reason)")
     }
     return String(decoding: said, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+}
+
+func close(_ pipe: Pipe) {
+    try? pipe.fileHandleForReading.close()
+    try? pipe.fileHandleForWriting.close()
 }
 
 enum Git {
