@@ -39,11 +39,11 @@ public enum BuildStatus: Sendable, Equatable {
         return parts.compactMap { Int($0) }
     }
 
-    /// "Release 2026.12.092" or "Dev build 1a2b3c4 · my-branch".
+    /// "Release 2026.12.092" or "Dev build 1a2b3c4 on my-branch".
     public static func label(_ version: String, branch: String? = nil) -> String {
         guard isDevelopment(version) else { return "Release \(version)" }
         let name = version == "dev" ? "Dev build" : "Dev build \(version.dropFirst(4))"
-        return branch.map { "\(name) · \($0)" } ?? name
+        return branch.map { "\(name) on \($0)" } ?? name
     }
 
     /// The release a tap can install: the newest one, for a build that is behind it or a development build.

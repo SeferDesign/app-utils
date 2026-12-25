@@ -4,7 +4,7 @@ import SwiftUI
 
 // Glue only: these hand the updater's state to SeferUI's controls and SwiftUI's own dialogs. Anything drawn belongs in SeferUI.
 
-/// The build at the foot of the sidebar: "Release 2026.12.092" (a click looks for a newer one), "Update available: …", a
+/// The build at the foot of the sidebar, shown only when it is not an up-to-date release: "Update available: …", a
 /// development build (a click offers the newest release, after asking), the progress of an update, or for a moment what a check or
 /// an update said.
 public struct UpdateStatusLine: View {
@@ -64,6 +64,9 @@ public struct UpdateStatusLine: View {
                     } message: {
                         Text("You have a development build (\(updater.running)). The release will be installed over it.")
                     }
+            // An up-to-date release says nothing, unless a check is under way: the line is for what is unusual (brand, guidelines/ux.md).
+            case .current where !updater.checking, .unknown where !updater.checking:
+                EmptyView()
             case .development(nil), .current, .unknown:
                 SidebarStatusLine(updater.checking ? "Checking for updates…" : updater.label,
                                   icon: BuildStatus.isDevelopment(updater.running) ? "code-xml" : "package",

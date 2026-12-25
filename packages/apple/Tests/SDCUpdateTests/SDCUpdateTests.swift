@@ -11,7 +11,7 @@ import Testing
     #expect(BuildStatus.of(running: "dev-1a2b3c4", latest: newest) == .development(newest))
     #expect(BuildStatus.of(running: "2026.12.009", latest: nil) == .unknown)
     #expect(BuildStatus.numbers("2026.12.1") == nil)
-    #expect(BuildStatus.label("dev-1a2b3c4", branch: "my-branch") == "Dev build 1a2b3c4 · my-branch")
+    #expect(BuildStatus.label("dev-1a2b3c4", branch: "my-branch") == "Dev build 1a2b3c4 on my-branch")
 }
 
 @Test func onlyBundleIdentifiersNameApps() {
