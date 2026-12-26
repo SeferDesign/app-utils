@@ -1,9 +1,10 @@
 # app-utils
 
-Shared utilities for Sefer Design Co. apps, as a Swift package. So far one: updating an app from its own checkout on your Mac.
+Shared utilities for Sefer Design Co. apps, as a Swift package: pacing repeating work to save power, and updating an app from its own checkout on your Mac.
 
 | Product | What it is |
 | --- | --- |
+| `SDCPower` | Whether anyone can see the app and whether the device is saving power, and repeating work paced by that |
 | `SDCUpdate` | What an app links: which release it is, the periodic check, progress and messages (in the sidebar, or a toast without one) |
 | `sdc-update` | The Mac helper that pulls and builds, installed once for every app |
 
@@ -34,7 +35,7 @@ See [docs/adopting.md](docs/adopting.md).
 
 ## How it works
 
-A sandboxed app cannot run `git` or `make`. It writes a request into an app group folder that only your team's apps can reach, which `sdc-update` looks at once a second and answers in. (launchd cannot start it on demand: it does not see files arrive there.) A request names an app, never a path or a command: those come from the helper's own registry (`~/.sdc-update/apps.json`).
+A sandboxed app cannot run `git` or `make`. It writes a request into an app group folder that only your team's apps can reach, which `sdc-update` watches (and looks in every 15 seconds, should the watch miss one) and answers in. (launchd cannot start it on demand: it does not see files arrive there.) A request names an app, never a path or a command: those come from the helper's own registry (`~/.sdc-update/apps.json`).
 
 - **Check:** the newest `YYYY.MM.NNN` tag at the checkout's remote.
 - **Update:** refuses uncommitted changes, asks before leaving another branch, then checks out the default branch, pulls and runs `make -C apple <target>`.

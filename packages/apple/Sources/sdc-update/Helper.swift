@@ -1,14 +1,14 @@
 import Foundation
 import SDCUpdateCore
 
-/// Takes requests as they arrive. It stays running and looks, since launchd does not start a job for a file that appears in an
-/// app group's folder.
+/// Takes requests as they arrive. It stays running and watches the folder, since launchd does not start a job for a file that
+/// appears in an app group's folder.
 struct Helper {
     var exchange: Exchange
     var registry: Registry
     var tick: TimeInterval = 0.5
-    /// How often it looks while nothing is building.
-    var idleTick: TimeInterval = 1
+    /// How often it looks while nothing is building, should the watch miss a request. Shorter than an app waits for an answer.
+    var idleTick: TimeInterval = 15
 
     private struct Running {
         var request: UpdateRequest
@@ -20,21 +20,25 @@ struct Helper {
     /// `untilIdle` ends once nothing is waiting or building, for tests.
     func run(untilIdle: Bool = false) throws {
         try exchange.markHelperInstalled()
+        let arrivals = FolderWatch(exchange.requests)
         var running: [String: Running] = [:]
         while true {
-            for request in exchange.takeRequests() {
-                handle(request, running: &running)
-            }
-            for (id, update) in running {
-                if let result = update.build.result {
-                    finish(update, result)
-                    running[id] = nil
-                } else {
-                    report(UpdateStatus(request: update.request.id, state: .running, latest: update.latest, progress: update.build.progress.current()), id)
+            // The loop never returns, so without a pool of its own the file handles of each git run are never let go.
+            autoreleasepool {
+                for request in exchange.takeRequests() {
+                    handle(request, running: &running)
+                }
+                for (id, update) in running {
+                    if let result = update.build.result {
+                        finish(update, result)
+                        running[id] = nil
+                    } else {
+                        report(UpdateStatus(request: update.request.id, state: .running, latest: update.latest, progress: update.build.progress.current()), id)
+                    }
                 }
             }
             if untilIdle, running.isEmpty, !exchange.hasRequests { return }
-            Thread.sleep(forTimeInterval: running.isEmpty ? idleTick : tick)
+            arrivals.wait(upTo: running.isEmpty ? idleTick : tick)
         }
     }
 
