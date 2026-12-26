@@ -134,3 +134,14 @@ private let app = "com.example.app"
     // Other tests run alongside and hold a few of their own.
     #expect(open() - before < 30)
 }
+
+@Test func folderWatchWakesForANewFile() throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let watch = FolderWatch(folder)
+    DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) { try? Data().write(to: folder.appending(path: "request")) }
+    let started = Date()
+    watch.wait(upTo: 10)
+    #expect(Date().timeIntervalSince(started) < 5)
+}

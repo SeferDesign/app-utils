@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SDCPower
 // Apps name these types when they give an `UpdateBackend` of their own.
 @_exported import SDCUpdateCore
 import SeferUI
@@ -14,8 +15,8 @@ public struct BranchQuestion: Equatable, Sendable {
 /// `UpdateStatusLine` at the foot of the sidebar. What it has to say shows in that line, or as a toast while none is on screen.
 @MainActor @Observable
 public final class AppUpdater {
-    /// How often an app on screen looks for a newer release.
-    static let checkEvery: Duration = .seconds(5 * 60)
+    /// How often an app looks for a newer release.
+    static let pace = Pace(onScreen: .seconds(10 * 60), hidden: .seconds(30 * 60), lowPower: .seconds(30 * 60))
 
     public let name: String
     public let running: String
@@ -46,10 +47,7 @@ public final class AppUpdater {
 
     /// Looks every few minutes for as long as the calling task lives, saying nothing when it cannot.
     public func watch() async {
-        while !Task.isCancelled {
-            await check(quietly: true)
-            do { try await Task.sleep(for: Self.checkEvery) } catch { return }
-        }
+        await Power.shared.every(Self.pace) { await check(quietly: true) }
     }
 
     /// For a newer release the app heard of some other way (its own server's news).
