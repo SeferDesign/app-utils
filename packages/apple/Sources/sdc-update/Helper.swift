@@ -52,7 +52,7 @@ struct Helper {
             try Registry.check(repo: repo)
             switch request.action {
             case .check:
-                report(UpdateStatus(request: request.id, state: .checked, latest: try Git.latestRelease(repo)), request.app)
+                report(UpdateStatus(request: request.id, state: .checked, latest: try Git.latestRelease(repo, running: request.running)), request.app)
             case .update:
                 let branch = try Git.branch(repo)
                 let main = Git.defaultBranch(repo)
@@ -62,7 +62,7 @@ struct Helper {
                     report(UpdateStatus(request: request.id, state: .needsSwitch, branch: branch, defaultBranch: main), request.app)
                     return
                 }
-                let latest = try? Git.latestRelease(repo)
+                let latest = try? Git.latestRelease(repo, running: request.running)
                 let progress = BuildProgress(name: repo.lastPathComponent, expected: expected(request.app))
                 let build = try Build(repo: repo, script: Build.script(branch: main, target: app.make), progress: progress)
                 running[request.app] = Running(request: request, app: app, latest: latest, build: build)

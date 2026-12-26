@@ -5,17 +5,21 @@ public struct Release: Codable, Hashable, Sendable {
     public var version: String
     /// The release's page, when the remote has one (GitHub).
     public var url: String?
+    /// The development build that asked already has this release's commit, and so is not missing anything.
+    public var included: Bool?
 
-    public init(version: String, url: String? = nil) {
+    public init(version: String, url: String? = nil, included: Bool? = nil) {
         self.version = version
         self.url = url
+        self.included = included
     }
 
     public var link: URL? { url.flatMap(URL.init(string:)).flatMap { $0.scheme == "https" ? $0 : nil } }
 }
 
 /// Where a build stands against the newest release. Releases are numbered `YYYY.MM.NNN`; a development build (`dev`,
-/// `dev-<commit>`) is not one, so it is never "behind": it is its own kind, and the newest release is what it can be replaced with.
+/// `dev-<commit>`) is not one, so it is never "behind". One that contains the newest release is current; any other is its own kind, and
+/// the newest release is what it can be replaced with.
 public enum BuildStatus: Sendable, Equatable {
     case current
     case behind(Release)
@@ -23,7 +27,10 @@ public enum BuildStatus: Sendable, Equatable {
     case unknown
 
     public static func of(running: String, latest: Release?) -> BuildStatus {
-        if isDevelopment(running) { return .development(latest.flatMap { numbers($0.version) == nil ? nil : $0 }) }
+        if isDevelopment(running) {
+            if latest?.included == true { return .current }
+            return .development(latest.flatMap { numbers($0.version) == nil ? nil : $0 })
+        }
         guard let latest, let ours = numbers(running), let newest = numbers(latest.version) else { return .unknown }
         return ours.lexicographicallyPrecedes(newest) ? .behind(latest) : .current
     }
