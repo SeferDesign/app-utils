@@ -18,6 +18,16 @@ make install TEAM=ABCDE12345   # builds, signs, and loads a background job that 
 
 Its log is `~/.sdc-update/sdc-update.log`.
 
+## Installing an app
+
+An app's install target builds, then hands the result over:
+
+```sh
+~/.sdc-update/bin/sdc-update replace build/Release/Biz.app /Applications/Biz.app --repo "$repo"
+```
+
+It asks the installed copy to quit and waits (`--wait`, 30 seconds), leaving any other copy running; replaces it; registers the checkout; and opens it (`--no-open` not to). `--also` names a copy under an earlier name to quit and remove.
+
 ## Adding it to an app
 
 See [docs/adopting.md](docs/adopting.md).
