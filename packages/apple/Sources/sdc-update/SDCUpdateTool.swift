@@ -11,7 +11,7 @@ struct SDCUpdateTool {
       sdc-update register <bundle-id> <checkout> [--make install-mac]
       sdc-update unregister <bundle-id>
       sdc-update list
-      sdc-update version <checkout> [--branch]
+      sdc-update version <checkout> [--branch | --latest]
       sdc-update replace <built.app> <installed.app> [--also <old.app>] [--wait <seconds>] [--repo <checkout>] [--make install-mac] [--no-open]
       sdc-update run        answer requests (launchd keeps this running)
     """
@@ -44,6 +44,8 @@ struct SDCUpdateTool {
         rest.removeAll { $0 == "--no-open" }
         let asksBranch = rest.contains("--branch")
         rest.removeAll { $0 == "--branch" }
+        let asksLatest = rest.contains("--latest")
+        rest.removeAll { $0 == "--latest" }
 
         switch (rest.first, rest.count) {
         case ("install", 1):
@@ -74,7 +76,7 @@ struct SDCUpdateTool {
             if opens { try sdc_update.run("open", ["-n", rest[2]]) }
         case ("version", 2):
             let checkout = URL(filePath: rest[1], directoryHint: .isDirectory)
-            print(asksBranch ? Git.developmentBranch(checkout) : Git.version(checkout))
+            print(asksLatest ? Git.newestRelease(checkout) ?? "" : asksBranch ? Git.developmentBranch(checkout) : Git.version(checkout))
         case ("run", 1):
             guard let group = try registry.load().group else { throw Failure("not installed; run sdc-update install") }
             try Helper(exchange: Exchange(folder: groupFolder(group)), registry: registry).run()

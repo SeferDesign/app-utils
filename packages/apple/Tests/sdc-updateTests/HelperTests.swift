@@ -80,6 +80,13 @@ private let app = "com.example.app"
     let w = try world()
     #expect(Git.version(w.clone) == "2026.12.002")
     #expect(Git.developmentBranch(w.clone) == "")
+    try "x".write(to: w.clone.appending(path: "apple/Makefile"), atomically: true, encoding: .utf8)
+    #expect(Git.version(w.clone).hasPrefix("dev-"))
+    try git(["checkout", "-q", "apple/Makefile"], in: w.clone)
+    // A release tagged at the remote counts without being fetched.
+    try git(["tag", "-d", "2026.12.002"], in: w.clone)
+    #expect(Git.version(w.clone) == "2026.12.002")
+    #expect(Git.newestRelease(w.clone) == "2026.12.002")
     try git(["checkout", "-q", "-b", "topic"], in: w.clone)
     try git(["commit", "-q", "--allow-empty", "-m", "work"], in: w.clone)
     #expect(Git.version(w.clone).hasPrefix("dev-"))
