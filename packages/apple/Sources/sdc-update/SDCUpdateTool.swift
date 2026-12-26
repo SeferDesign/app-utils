@@ -11,6 +11,7 @@ struct SDCUpdateTool {
       sdc-update register <bundle-id> <checkout> [--make install-mac]
       sdc-update unregister <bundle-id>
       sdc-update list
+      sdc-update replace <built.app> <installed.app> [--also <old.app>] [--wait <seconds>] [--repo <checkout>] [--make install-mac] [--no-open]
       sdc-update run        answer requests (launchd keeps this running)
     """
 
@@ -35,6 +36,11 @@ struct SDCUpdateTool {
         let home = URL.homeDirectory.appending(path: ".sdc-update", directoryHint: .isDirectory)
         let registry = Registry(home: home)
         let team = try option("--team"), identity = try option("--identity"), make = try option("--make")
+        let repo = try option("--repo"), wait = try option("--wait")
+        var also: [URL] = []
+        while let path = try option("--also") { also.append(URL(filePath: path)) }
+        let opens = !rest.contains("--no-open")
+        rest.removeAll { $0 == "--no-open" }
 
         switch (rest.first, rest.count) {
         case ("install", 1):
@@ -52,12 +58,38 @@ struct SDCUpdateTool {
             try registry.save(config)
         case ("list", 1):
             for (id, app) in try registry.load().apps.sorted(by: { $0.key < $1.key }) { print("\(id)\t\(app.make)\t\(app.repo)") }
+        case ("replace", 3):
+            var replacement = Replacement(source: URL(filePath: rest[1]), destination: URL(filePath: rest[2]), alsoRemove: also)
+            if let wait {
+                guard let seconds = TimeInterval(wait) else { throw Failure("--wait needs a number of seconds") }
+                replacement.wait = seconds
+            }
+            try replacement.run()
+            print("Installed: \(rest[2])")
+            if let repo { register(installed: replacement.destination, repo: repo, make: make ?? "install-mac", in: registry) }
+            // -n, so another running copy (a debug build) is not brought forward instead.
+            if opens { try sdc_update.run("open", ["-n", rest[2]]) }
         case ("run", 1):
             guard let group = try registry.load().group else { throw Failure("not installed; run sdc-update install") }
             try Helper(exchange: Exchange(folder: groupFolder(group)), registry: registry).run()
         default:
             print(usage)
             if !arguments.isEmpty { exit(64) }
+        }
+    }
+
+    /// Tells the helper which checkout updates this app. A worktree (its `.git` is a file) is left out, so it never becomes what
+    /// updates build. The app is installed either way.
+    static func register(installed: URL, repo: String, make: String, in registry: Registry) {
+        let checkout = URL(filePath: repo, directoryHint: .isDirectory).standardizedFileURL
+        var folder: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: checkout.appending(path: ".git").path, isDirectory: &folder), folder.boolValue else { return }
+        do {
+            let plist = try Data(contentsOf: installed.appending(path: "Contents/Info.plist"))
+            let info = try PropertyListSerialization.propertyList(from: plist, format: nil) as? [String: Any]
+            try registry.register(app: info?["CFBundleIdentifier"] as? String ?? "", repo: checkout, make: make)
+        } catch {
+            FileHandle.standardError.write(Data("sdc-update: installed, but not registered for updates: \(error)\n".utf8))
         }
     }
 }

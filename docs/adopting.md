@@ -17,12 +17,10 @@ The app needs `YYYY.MM.NNN` release tags, an `apple/Makefile` target that instal
    UpdateStatusLine(updater)          // at the foot of the sidebar
    ```
 
-6. **Install script.** After installing, register the checkout and reopen the app (the update quits it). A worktree is left out, so it never becomes what updates build:
+6. **Install script.** Hand the built app to the helper, which quits the installed copy, replaces it, registers the checkout and reopens it (see the [README](../README.md#installing-an-app)):
 
    ```sh
-   helper="$HOME/.sdc-update/bin/sdc-update"
-   if [[ -x "$helper" && -d "$repo/.git" ]]; then "$helper" register com.seferdesign.biz "$repo"; fi
-   open "$DEST_APP"
+   "$HOME/.sdc-update/bin/sdc-update" replace "$BUILT_APP" /Applications/Biz.app --repo "$repo"
    ```
 
 ## Progress
