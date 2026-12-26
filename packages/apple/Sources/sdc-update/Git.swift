@@ -43,6 +43,20 @@ enum Git {
 
     static func isDirty(_ repo: URL) throws -> Bool { try !run("git", ["status", "--porcelain", "--untracked-files=no"], in: repo).isEmpty }
 
+    /// What a build of this checkout stamps itself with: the release on its commit, else `dev-<commit>`.
+    static func version(_ repo: URL) -> String {
+        let tags = (try? run("git", ["tag", "--points-at", "HEAD"], in: repo)) ?? ""
+        if let release = newest(tags) { return release }
+        let commit = try? run("git", ["rev-parse", "--short", "HEAD"], in: repo)
+        return commit.map { "dev-\($0)" } ?? "dev"
+    }
+
+    /// The branch a development build names: empty for a release, and for the default branch.
+    static func developmentBranch(_ repo: URL) -> String {
+        guard BuildStatus.isDevelopment(version(repo)), let branch = try? branch(repo), branch != defaultBranch(repo), branch != "HEAD" else { return "" }
+        return branch
+    }
+
     /// The newest `YYYY.MM.NNN` tag at the remote.
     static func latestRelease(_ repo: URL, running: String) throws -> Release? {
         let refs = try run("git", ["ls-remote", "--tags", "origin"], in: repo)

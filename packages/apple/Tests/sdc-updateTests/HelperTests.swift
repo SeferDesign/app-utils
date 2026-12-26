@@ -76,6 +76,16 @@ private let app = "com.example.app"
     #expect(try included() == true)
 }
 
+@Test func aBuildIsStampedWithItsReleaseOrItsCommit() throws {
+    let w = try world()
+    #expect(Git.version(w.clone) == "2026.12.002")
+    #expect(Git.developmentBranch(w.clone) == "")
+    try git(["checkout", "-q", "-b", "topic"], in: w.clone)
+    try git(["commit", "-q", "--allow-empty", "-m", "work"], in: w.clone)
+    #expect(Git.version(w.clone).hasPrefix("dev-"))
+    #expect(Git.developmentBranch(w.clone) == "topic")
+}
+
 @Test func theProgressFollowsTheOutput() {
     let progress = BuildProgress(name: "App", expected: 100)
     let start = Date()
