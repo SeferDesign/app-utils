@@ -60,6 +60,32 @@ private let app = "com.example.app"
     #expect(throws: (any Error).self) { try w.registry.register(app: app, repo: w.clone, make: "x; rm -rf /") }
 }
 
+@Test func aDevelopmentBuildWithTheNewestReleaseInItIsNotMissingIt() throws {
+    let w = try world()
+    try w.registry.register(app: app, repo: w.clone, make: "install-mac")
+    let origin = w.clone.deletingLastPathComponent().appending(path: "origin")
+    func build() throws -> String { "dev-" + (try run("git", ["rev-parse", "--short", "HEAD"], in: w.clone)) }
+    func included() throws -> Bool? { try answer(UpdateRequest(app: app, action: .check, running: build()), w).latest?.included }
+
+    try git(["commit", "-q", "--allow-empty", "-m", "after the release"], in: w.clone)
+    #expect(try included() == true)
+    try git(["commit", "-q", "--allow-empty", "-m", "second"], in: origin)
+    try git(["tag", "-a", "-m", "annotated", "2026.12.003"], in: origin)
+    #expect(try included() == false)
+    try git(["pull", "-q", "--rebase"], in: w.clone)
+    #expect(try included() == true)
+}
+
+@Test func aBuildIsStampedWithItsReleaseOrItsCommit() throws {
+    let w = try world()
+    #expect(Git.version(w.clone) == "2026.12.002")
+    #expect(Git.developmentBranch(w.clone) == "")
+    try git(["checkout", "-q", "-b", "topic"], in: w.clone)
+    try git(["commit", "-q", "--allow-empty", "-m", "work"], in: w.clone)
+    #expect(Git.version(w.clone).hasPrefix("dev-"))
+    #expect(Git.developmentBranch(w.clone) == "topic")
+}
+
 @Test func theProgressFollowsTheOutput() {
     let progress = BuildProgress(name: "App", expected: 100)
     let start = Date()

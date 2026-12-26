@@ -1,0 +1,58 @@
+name: App release
+
+# The release every app cuts, called from its own workflow so it is changed in one place:
+#
+#   jobs:
+#     release:
+#       uses: SeferDesign/app-utils/.github/workflows/app-release.yml@main
+#       permissions:
+#         contents: write
+#
+# The commit is released as YYYY.MM.NNN (NNN counts the month's releases; UTC), which the app's update line looks for. A commit that
+# already has a release keeps it. `version` in the caller's later jobs is what to attach files to.
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: The number to release, for a caller that already stamped it on what it deployed
+        type: string
+        default: ''
+    outputs:
+      version:
+        description: The release of this commit
+        value: ${{ jobs.release.outputs.version }}
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Create the release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WANTED: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          numbered='^[0-9]{4}\.[0-9]{2}\.[0-9]{3}$'
+          version="$(git tag --points-at HEAD | grep -E "$numbered" | sort | tail -n 1 || true)"
+          if [[ -z "$version" ]] || ! gh release view "$version" >/dev/null 2>&1; then
+            if [[ -z "$version" ]]; then
+              version="$WANTED"
+              if [[ -z "$version" ]]; then
+                month="$(date -u +%Y.%m)"
+                last="$(git tag --list "$month.*" | grep -E "$numbered" | sed 's/.*\.//' | sort | tail -n 1 || true)"
+                version="$(printf '%s.%03d' "$month" $((10#${last:-0} + 1)))"
+              fi
+              [[ "$version" =~ $numbered ]] || { echo "$version is not a release number" >&2; exit 1; }
+            fi
+            gh release create "$version" --target "$GITHUB_SHA" --title "$version" --generate-notes
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Released $version" >> "$GITHUB_STEP_SUMMARY"

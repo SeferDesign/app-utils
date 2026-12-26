@@ -43,12 +43,36 @@ enum Git {
 
     static func isDirty(_ repo: URL) throws -> Bool { try !run("git", ["status", "--porcelain", "--untracked-files=no"], in: repo).isEmpty }
 
+    /// What a build of this checkout stamps itself with: the release on its commit, else `dev-<commit>`.
+    static func version(_ repo: URL) -> String {
+        let tags = (try? run("git", ["tag", "--points-at", "HEAD"], in: repo)) ?? ""
+        if let release = newest(tags) { return release }
+        let commit = try? run("git", ["rev-parse", "--short", "HEAD"], in: repo)
+        return commit.map { "dev-\($0)" } ?? "dev"
+    }
+
+    /// The branch a development build names: empty for a release, and for the default branch.
+    static func developmentBranch(_ repo: URL) -> String {
+        guard BuildStatus.isDevelopment(version(repo)), let branch = try? branch(repo), branch != defaultBranch(repo), branch != "HEAD" else { return "" }
+        return branch
+    }
+
     /// The newest `YYYY.MM.NNN` tag at the remote.
-    static func latestRelease(_ repo: URL) throws -> Release? {
-        let refs = try run("git", ["ls-remote", "--tags", "--refs", "origin"], in: repo)
+    static func latestRelease(_ repo: URL, running: String) throws -> Release? {
+        let refs = try run("git", ["ls-remote", "--tags", "origin"], in: repo)
         guard let version = newest(refs) else { return nil }
         let remote = (try? run("git", ["remote", "get-url", "origin"], in: repo)) ?? ""
-        return Release(version: version, url: releasePage(remote: remote, version: version))
+        return Release(version: version, url: releasePage(remote: remote, version: version), included: contains(repo, running: running, version: version, refs: refs))
+    }
+
+    /// Whether the commit of a `dev-<commit>` build has the release in its history. Nil for any other build.
+    static func contains(_ repo: URL, running: String, version: String, refs: String) -> Bool? {
+        guard let match = running.wholeMatch(of: /dev-([0-9a-f]{4,40})/) else { return nil }
+        // An annotated tag is listed twice: the `^{}` line is the commit it names.
+        let lines = refs.split(separator: "\n").map { $0.split(separator: "\t") }.filter { $0.count == 2 }
+        let commit = (lines.first { $0[1] == "refs/tags/\(version)^{}" } ?? lines.first { $0[1] == "refs/tags/\(version)" })?[0]
+        guard let commit else { return false }
+        return (try? run("git", ["merge-base", "--is-ancestor", String(commit), String(match.1)], in: repo)) != nil
     }
 
     static func newest(_ refs: String) -> String? {
