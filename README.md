@@ -4,7 +4,7 @@ Shared utilities for Sefer Design Co. apps, as a Swift package: pacing repeating
 
 | Product | What it is |
 | --- | --- |
-| `SDCPower` | Whether anyone can see the app and whether the device is saving power, and repeating work paced by that |
+| `SDCPower` | Whether anyone can see the app and whether the device is saving power or offline, and repeating work paced by that, backing off after failures |
 | `SDCUpdate` | What an app links: which release it is, the periodic check, progress and messages (in the sidebar, or a toast without one) |
 | `sdc-update` | The Mac helper that pulls and builds, installed once for every app |
 

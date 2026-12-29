@@ -16,7 +16,7 @@ public struct BranchQuestion: Equatable, Sendable {
 @MainActor @Observable
 public final class AppUpdater {
     /// How often an app looks for a newer release.
-    static let pace = Pace(onScreen: .seconds(10 * 60), hidden: .seconds(30 * 60), lowPower: .seconds(30 * 60))
+    static let pace = Pace(onScreen: .seconds(60 * 60), hidden: .seconds(60 * 60), lowPower: .seconds(60 * 60))
 
     public let name: String
     public let running: String
@@ -45,7 +45,7 @@ public final class AppUpdater {
     public var canCheck: Bool { backend != nil }
     public var label: String { BuildStatus.label(running, branch: branch) }
 
-    /// Looks every few minutes for as long as the calling task lives, saying nothing when it cannot.
+    /// Looks every hour for as long as the calling task lives, saying nothing when it cannot.
     public func watch() async {
         await Power.shared.every(Self.pace) { await check(quietly: true) }
     }

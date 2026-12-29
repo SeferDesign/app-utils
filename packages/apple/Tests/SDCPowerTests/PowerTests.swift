@@ -31,3 +31,42 @@ import Testing
     task.cancel()
     await task.value
 }
+
+@Test func onlyPacesThatNeedTheNetworkStopOffline() {
+    let offline = Conditions(online: false)
+    #expect(Pace(onScreen: .seconds(60)).interval(in: offline) == .seconds(60))
+    #expect(Pace(onScreen: .seconds(60), needsNetwork: true).interval(in: offline) == nil)
+}
+
+@Test func failuresDoubleTheWaitUpToTheLongest() {
+    let pace = Pace(onScreen: .seconds(60))
+    let wait = { pace.interval(in: Conditions(), failures: $0, upTo: .seconds(300)) }
+    #expect(wait(0) == .seconds(60))
+    #expect(wait(1) == .seconds(120))
+    #expect(wait(2) == .seconds(240))
+    #expect(wait(3) == .seconds(300))
+    #expect(wait(1000) == .seconds(300))
+    #expect(pace.interval(in: Conditions(), failures: 3, upTo: .seconds(10)) == .seconds(60))
+}
+
+@MainActor @Test func failingWorkBacksOffUntilBackOnline() async throws {
+    let power = Power(conditions: Conditions())
+    var runs = 0
+    let task = Task {
+        await power.every(Pace(onScreen: .milliseconds(200), needsNetwork: true), backingOffTo: .seconds(60)) {
+            runs += 1
+            return false
+        }
+    }
+    // Runs at 0 and 400 ms; the next is not due until 1.2 s.
+    try await Task.sleep(for: .milliseconds(800))
+    #expect(runs == 2)
+    power.set(Conditions(online: false))
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(runs == 2)
+    power.set(Conditions())
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(runs == 3)
+    task.cancel()
+    await task.value
+}
