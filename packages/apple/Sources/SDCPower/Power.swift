@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import Observation
 #if os(macOS)
 import AppKit
@@ -6,7 +7,7 @@ import AppKit
 import UIKit
 #endif
 
-/// Whether anyone can see the app and whether the device is saving power, and repeating work paced by that.
+/// Whether anyone can see the app, whether the device is saving power or offline, and repeating work paced by that.
 ///
 ///     await Power.shared.every(Pace(onScreen: .seconds(60), hidden: .seconds(600))) { await reload() }
 @MainActor @Observable
@@ -16,9 +17,11 @@ public final class Power {
     public private(set) var conditions = Conditions()
     @ObservationIgnored private var waiting: [UUID: AsyncStream<Void>.Continuation] = [:]
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    @ObservationIgnored private let network = NWPathMonitor()
 
     public var isLowPower: Bool { conditions.lowPower }
     public var isOnScreen: Bool { conditions.onScreen }
+    public var isOnline: Bool { conditions.online }
 
     /// For tests: nothing is observed, and `set` says what the conditions are.
     init(conditions: Conditions) { self.conditions = conditions }
@@ -36,6 +39,16 @@ public final class Power {
         observe(.default, UIApplication.didEnterBackgroundNotification) { $0.visible = false }
         observe(.default, UIApplication.willEnterForegroundNotification) { $0.visible = true }
         #endif
+        network.pathUpdateHandler = { [weak self] path in
+            let online = path.status != .unsatisfied
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                var next = self.conditions
+                next.online = online
+                self.set(next)
+            }
+        }
+        network.start(queue: .main)
     }
 
     #if os(macOS)
@@ -66,10 +79,29 @@ public final class Power {
     /// Runs `work` now and then at the pace the conditions call for, until the calling task is cancelled. Coming back on screen
     /// runs it at once if it is overdue.
     public func every(_ pace: Pace, _ work: @MainActor () async -> Void) async {
+        await run(pace, upTo: .zero) {
+            await work()
+            return true
+        }
+    }
+
+    /// `every`, for work that can fail: `work` returns false when it did, and each failure in a row doubles the wait, up to
+    /// `longest`. A success, coming back on screen or coming back online returns to the pace.
+    ///
+    ///     await Power.shared.every(Pace(onScreen: .seconds(60), needsNetwork: true), backingOffTo: .seconds(900)) { await reload() }
+    public func every(_ pace: Pace, backingOffTo longest: Duration, _ work: @MainActor () async -> Bool) async {
+        await run(pace, upTo: longest, work)
+    }
+
+    private func run(_ pace: Pace, upTo longest: Duration, _ work: @MainActor () async -> Bool) async {
         let clock = ContinuousClock()
         var last: ContinuousClock.Instant?
+        var failures = 0
+        var seen = conditions
         while !Task.isCancelled {
-            let interval = pace.interval(in: conditions)
+            if conditions.onScreen && !seen.onScreen || conditions.online && !seen.online { failures = 0 }
+            seen = conditions
+            let interval = pace.interval(in: conditions, failures: failures, upTo: longest)
             if let last {
                 guard let interval else {
                     await pause(nil)
@@ -84,7 +116,7 @@ public final class Power {
                 await pause(nil)
                 continue
             }
-            await work()
+            failures = await work() ? 0 : failures + 1
             last = clock.now
         }
     }
