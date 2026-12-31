@@ -15,7 +15,8 @@ let package = Package(
         .executable(name: "sdc-update", targets: ["sdc-update"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/SeferDesign/brand", from: "2026.12.6"),
+        // Open-ended: brand's version is the date, so `from:` would stop at the end of its year.
+        .package(url: "https://github.com/SeferDesign/brand", "2026.12.6"..<"3000.0.0"),
     ],
     targets: [
         .target(name: "SDCPower", path: "packages/apple/Sources/SDCPower"),
