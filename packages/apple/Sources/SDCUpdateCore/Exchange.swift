@@ -76,6 +76,9 @@ public struct Exchange: Sendable {
 
     public init(folder: URL) { self.folder = folder }
 
+    /// How long an app waits for an answer. A request older than this has been given up on.
+    public static let requestLifetime: TimeInterval = 30
+
     public var requests: URL { folder.appending(path: "requests", directoryHint: .isDirectory) }
     private var statuses: URL { folder.appending(path: "status", directoryHint: .isDirectory) }
     private var helper: URL { folder.appending(path: "helper.json") }
@@ -105,15 +108,14 @@ public struct Exchange: Sendable {
         (try? FileManager.default.contentsOfDirectory(at: requests, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? []
     }
 
-    /// Every waiting request, removed as it is read. A file that is not a request is removed too, so launchd is not woken for it again.
-    public func takeRequests() -> [UpdateRequest] {
-        // Finder's file would keep launchd starting the helper for nothing.
-        try? FileManager.default.removeItem(at: requests.appending(path: ".DS_Store"))
-        return requestFiles.compactMap { file in
+    /// Every waiting request and when it was sent, removed as it is read. A file that is not a request is removed too.
+    public func takeRequests() -> [(request: UpdateRequest, sent: Date)] {
+        requestFiles.compactMap { file in
             let data = try? Data(contentsOf: file)
+            let sent = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? Date()
             try? FileManager.default.removeItem(at: file)
             guard let data, let request = try? JSONDecoder().decode(UpdateRequest.self, from: data), Self.isAppID(request.app) else { return nil }
-            return request
+            return (request, sent)
         }
     }
 

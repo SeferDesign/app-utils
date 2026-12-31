@@ -60,6 +60,18 @@ private let app = "com.example.app"
     #expect(throws: (any Error).self) { try w.registry.register(app: app, repo: w.clone, make: "x; rm -rf /") }
 }
 
+@Test func aRequestTheAppGaveUpOnIsNotActedOn() throws {
+    let w = try world()
+    try w.registry.register(app: app, repo: w.clone, make: "install-mac")
+    let request = UpdateRequest(app: app, action: .update, running: "dev")
+    try w.exchange.send(request)
+    let sent = Date().addingTimeInterval(-Exchange.requestLifetime - 1)
+    try FileManager.default.setAttributes([.modificationDate: sent], ofItemAtPath: w.exchange.requests.appending(path: "\(request.id.uuidString).json").path)
+    try Helper(exchange: w.exchange, registry: w.registry, tick: 0.05).run(untilIdle: true)
+    #expect(w.exchange.status(for: app) == nil)
+    #expect(!w.exchange.hasRequests)
+}
+
 @Test func aDevelopmentBuildWithTheNewestReleaseInItIsNotMissingIt() throws {
     let w = try world()
     try w.registry.register(app: app, repo: w.clone, make: "install-mac")

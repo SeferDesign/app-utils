@@ -69,7 +69,8 @@ final class Build: Sendable {
 
     static func quote(_ text: String) -> String { "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'" }
 
-    init(repo: URL, script: String, progress: BuildProgress) throws {
+    /// Everything the script prints is kept in `output`, replacing what the last one left.
+    init(repo: URL, script: String, progress: BuildProgress, output log: URL) throws {
         self.progress = progress
         let process = Process()
         process.executableURL = URL(filePath: "/bin/sh")
@@ -81,6 +82,9 @@ final class Build: Sendable {
         process.standardError = FileHandle.nullDevice
         process.standardInput = FileHandle.nullDevice
         try process.run()
+        // Without its log an update still runs.
+        FileManager.default.createFile(atPath: log.path, contents: nil)
+        let kept = try? FileHandle(forWritingTo: log)
         Thread.detachNewThread { [self] in
             var said: [String] = []
             var rest = Data()
@@ -93,6 +97,7 @@ final class Build: Sendable {
             while true {
                 let chunk = output.fileHandleForReading.availableData
                 if chunk.isEmpty { break }
+                try? kept?.write(contentsOf: chunk)
                 rest.append(chunk)
                 while let end = rest.firstIndex(of: 10) {
                     take(Data(rest[rest.startIndex..<end]))
@@ -101,6 +106,7 @@ final class Build: Sendable {
             }
             take(rest)
             close(output)
+            try? kept?.close()
             process.waitUntilExit()
             let result: Result<Void, Failure> = process.terminationStatus == 0 ? .success(()) : .failure(Failure(Self.tail(said)))
             ended.withLock { $0 = result }

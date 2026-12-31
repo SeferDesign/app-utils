@@ -15,6 +15,8 @@ if git rev-parse --verify --quiet origin/main >/dev/null && [[ "$(git rev-list -
   exit 1
 fi
 swift test
+# `swift test` builds for the Mac only.
+xcodebuild -quiet -scheme SDCUpdate -destination 'generic/platform=iOS' build
 
 month="$(date +%Y).$((10#$(date +%m)))"
 last="$(git tag --list "v$month.*" | sed "s/^v$month\.//" | sort -n | tail -n 1)"

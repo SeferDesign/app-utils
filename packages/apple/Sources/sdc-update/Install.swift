@@ -47,13 +47,15 @@ struct Installer {
         let group = "\(team).\(updateGroupSuffix)"
         let manager = FileManager.default
         try manager.createDirectory(at: program.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if binary.resolvingSymlinksInPath() != program.resolvingSymlinksInPath() {
-            try? manager.removeItem(at: program)
-            try manager.copyItem(at: binary, to: program)
-        }
+        // Signed beside the installed one and moved over it, so a failure leaves the helper that works.
+        let incoming = program.appendingPathExtension("new")
+        try? manager.removeItem(at: incoming)
+        defer { try? manager.removeItem(at: incoming) }
+        try manager.copyItem(at: binary, to: incoming)
         let entitlements = home.appending(path: "entitlements.plist")
         try PropertyListSerialization.data(fromPropertyList: ["com.apple.security.application-groups": [group]], format: .xml, options: 0).write(to: entitlements)
-        try sign(team: team, identity: identity, entitlements: entitlements)
+        try sign(incoming, team: team, identity: identity, entitlements: entitlements)
+        guard rename(incoming.path, program.path) == 0 else { throw Failure("cannot replace \(program.path)") }
 
         let registry = Registry(home: home)
         var config = try registry.load()
@@ -88,11 +90,11 @@ struct Installer {
 
     /// Signs the program as `team`. A Mac often holds development certificates of several teams under one name, so without an
     /// identity each is tried and kept only if the signature it makes is the team's: the shared folder is closed to any other.
-    private func sign(team: String, identity: String?, entitlements: URL) throws {
+    private func sign(_ file: URL, team: String, identity: String?, entitlements: URL) throws {
         let identities = try identity.map { [$0] } ?? Self.developmentIdentities(run("security", ["find-identity", "-v", "-p", "codesigning"]))
         for identity in identities {
-            try run("codesign", ["--force", "--sign", identity, "--identifier", Self.label, "--options", "runtime", "--entitlements", entitlements.path, program.path])
-            if (try? run("codesign", ["--verify", "-R=certificate leaf[subject.OU] = \"\(team)\"", program.path])) != nil { return }
+            try run("codesign", ["--force", "--sign", identity, "--identifier", Self.label, "--options", "runtime", "--entitlements", entitlements.path, file.path])
+            if (try? run("codesign", ["--verify", "-R=certificate leaf[subject.OU] = \"\(team)\"", file.path])) != nil { return }
         }
         throw Failure("no signing identity of team \(team) in the keychain")
     }

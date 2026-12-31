@@ -31,7 +31,7 @@ public struct HelperBackend: UpdateBackend {
     var app: String
     var poll: Duration = .milliseconds(500)
     /// How long the helper is given to answer at all.
-    var answerWithin: Duration = .seconds(30)
+    var answerWithin: Duration = .seconds(Exchange.requestLifetime)
 
     public init(exchange: Exchange, app: String) {
         self.exchange = exchange
@@ -72,8 +72,14 @@ public struct HelperBackend: UpdateBackend {
             // The helper rewrites a running update's status all the time, so an old one means it has stopped.
             guard Date().timeIntervalSince(status.time) < 60 else { throw UpdateError("sdc-update stopped during the update. See ~/.sdc-update/sdc-update.log.") }
             try await Task.sleep(for: poll)
-            if let next = exchange.status(for: app), next.request == request.id { status = next }
+            if let next = exchange.status(for: app), follows(next, request: request.id, after: status) { status = next }
         }
+    }
+
+    /// Whether `next` carries on the update being followed. Another copy of the app asking while it runs gets it under its own
+    /// request, so what follows a running status need not name ours.
+    private func follows(_ next: UpdateStatus, request: UUID, after status: UpdateStatus) -> Bool {
+        next.request == request || status.state == .running && [.running, .done, .failed].contains(next.state)
     }
 
     private func send(_ action: UpdateRequest.Action, running: String, switchBranch: Bool = false) throws -> UpdateRequest {

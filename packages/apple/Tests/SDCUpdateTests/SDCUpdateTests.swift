@@ -47,3 +47,25 @@ private struct Fake: UpdateBackend {
     let backend = HelperBackend(exchange: Exchange(folder: URL.temporaryDirectory.appending(path: UUID().uuidString)), app: "com.example.app")
     await #expect(throws: UpdateError("sdc-update is not installed on this Mac.")) { _ = try await backend.check(running: "dev") }
 }
+
+@Test func anUpdateIsStillFollowedAfterAnotherCopyAsks() async throws {
+    let exchange = Exchange(folder: URL.temporaryDirectory.appending(path: UUID().uuidString))
+    defer { try? FileManager.default.removeItem(at: exchange.folder) }
+    try exchange.markHelperInstalled()
+    var backend = HelperBackend(exchange: exchange, app: "com.example.app")
+    backend.poll = .milliseconds(20)
+    let helper = Task {
+        var taken = exchange.takeRequests()
+        while taken.isEmpty {
+            try await Task.sleep(for: .milliseconds(10))
+            taken = exchange.takeRequests()
+        }
+        try exchange.write(UpdateStatus(request: taken[0].request.id, state: .running), for: "com.example.app")
+        try await Task.sleep(for: .milliseconds(200))
+        try exchange.write(UpdateStatus(request: UUID(), state: .done, message: "Updated."), for: "com.example.app")
+    }
+    // Without following it, this would wait a minute and then fail.
+    let outcome = try await backend.update(running: "dev", switchBranch: false) { _ in }
+    #expect(outcome == .updated("Updated."))
+    try await helper.value
+}

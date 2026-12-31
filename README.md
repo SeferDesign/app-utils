@@ -17,7 +17,7 @@ make install TEAM=ABCDE12345   # builds, signs, and loads a background job that 
 ~/.sdc-update/bin/sdc-update list   # the apps it may build
 ```
 
-Its log is `~/.sdc-update/sdc-update.log`.
+Its log is `~/.sdc-update/sdc-update.log`; each app's last build output is beside it, in `<bundle-id>.log`.
 
 ## Installing an app
 

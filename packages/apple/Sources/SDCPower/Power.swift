@@ -85,6 +85,15 @@ public final class Power {
         }
     }
 
+    /// `every`, for work that has just been done or is read elsewhere when it first appears: the first turn is let go, and `work`
+    /// runs a whole interval later. Off screen with no `hidden` pace there is no first turn to let go, so coming back runs it at once.
+    public func repeating(_ pace: Pace, _ work: @MainActor () async -> Void) async {
+        var skip = pace.interval(in: conditions) != nil
+        await every(pace) {
+            if skip { skip = false } else { await work() }
+        }
+    }
+
     /// `every`, for work that can fail: `work` returns false when it did, and each failure in a row doubles the wait, up to
     /// `longest`. A success, coming back on screen or coming back online returns to the pace.
     ///
