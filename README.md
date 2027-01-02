@@ -17,6 +17,8 @@ make install TEAM=ABCDE12345   # builds, signs, and loads a background job that 
 ~/.sdc-update/bin/sdc-update list   # the apps it may build
 ```
 
+It is not updated with the apps: after a change to `sdc-update`, run `make install` again.
+
 Its log is `~/.sdc-update/sdc-update.log`; each app's last build output is beside it, in `<bundle-id>.log`.
 
 ## Installing an app
@@ -38,7 +40,7 @@ See [docs/adopting.md](docs/adopting.md).
 A sandboxed app cannot run `git` or `make`. It writes a request into an app group folder that only your team's apps can reach, which `sdc-update` watches (and looks in every 15 seconds, should the watch miss one) and answers in. (launchd cannot start it on demand: it does not see files arrive there.) A request names an app, never a path or a command: those come from the helper's own registry (`~/.sdc-update/apps.json`).
 
 - **Check:** the newest `YYYY.MM.NNN` tag at the checkout's remote.
-- **Update:** refuses uncommitted changes, asks before leaving another branch, then checks out the default branch, pulls and runs `make -C apple <target>`.
+- **Update:** refuses uncommitted changes, asks before leaving another branch, then checks out the default branch, pulls and runs `make -C apple <target>`, which has 30 minutes.
 
 Updating a phone is not covered: a phone cannot reach the Mac's folder. An app with its own server can give `AppUpdater` another `UpdateBackend`.
 

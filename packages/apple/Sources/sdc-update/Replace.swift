@@ -16,14 +16,19 @@ struct Replacement {
         let manager = FileManager.default
         guard destination.pathExtension == "app", alsoRemove.allSatisfy({ $0.pathExtension == "app" }) else { throw Failure("only an .app can be replaced") }
         guard manager.fileExists(atPath: source.appending(path: "Contents/Info.plist").path) else { throw Failure("\(source.path) is not an app") }
-        try quit()
-
         let parent = destination.deletingLastPathComponent()
         let privileged = !manager.isWritableFile(atPath: parent.path)
-        // Copied beside the old one first, so a copy that fails leaves the installed app as it was.
+        // Copied beside the old one before it is asked to quit, so a copy that fails leaves the installed app as it was, and running.
         let incoming = parent.appending(path: ".\(destination.lastPathComponent).new")
         try change(["rm", "-rf", incoming.path], privileged: privileged)
-        try change(["ditto", source.path, incoming.path], privileged: privileged)
+        do {
+            // Not ditto, which can leave a file out and still report success.
+            try change(["cp", "-Rp", source.path, incoming.path], privileged: privileged)
+            try quit()
+        } catch {
+            try? change(["rm", "-rf", incoming.path], privileged: privileged)
+            throw error
+        }
         try change(["rm", "-rf", destination.path], privileged: privileged)
         try change(["mv", incoming.path, destination.path], privileged: privileged)
         for old in alsoRemove where manager.fileExists(atPath: old.path) {

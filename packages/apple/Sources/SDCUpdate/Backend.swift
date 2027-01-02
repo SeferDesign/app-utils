@@ -58,6 +58,7 @@ public struct HelperBackend: UpdateBackend {
     public func update(running: String, switchBranch: Bool, progress: @escaping @MainActor @Sendable (UpdateProgress) -> Void) async throws -> UpdateOutcome {
         let request = try send(.update, running: running, switchBranch: switchBranch)
         var status = try await answer(to: request)
+        var stale = 0
         while true {
             switch status.state {
             case .running:
@@ -69,8 +70,10 @@ public struct HelperBackend: UpdateBackend {
             case .failed, .checked:
                 throw UpdateError(status.message ?? "The update failed.")
             }
-            // The helper rewrites a running update's status all the time, so an old one means it has stopped.
-            guard Date().timeIntervalSince(status.time) < 60 else { throw UpdateError("sdc-update stopped during the update. See ~/.sdc-update/sdc-update.log.") }
+            // The helper rewrites a running update's status all the time, so an old one means it has stopped. Seen twice, since
+            // just after the Mac wakes it is old until the helper writes again.
+            stale = Date().timeIntervalSince(status.time) < 60 ? 0 : stale + 1
+            guard stale < 2 else { throw UpdateError("sdc-update stopped during the update. See ~/.sdc-update/sdc-update.log.") }
             try await Task.sleep(for: poll)
             if let next = exchange.status(for: app), follows(next, request: request.id, after: status) { status = next }
         }

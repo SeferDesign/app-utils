@@ -2,7 +2,7 @@
 
 The app needs `YYYY.MM.NNN` releases (call the shared workflow, `.github/workflows/app-release.yml`, on a push to the default branch), an `apple/Makefile` target that installs the Mac app (`install-mac`), and the brand package.
 
-1. **Package.** Add `https://github.com/SeferDesign/app-utils` and link `SDCUpdate` to the app target.
+1. **Package.** Add `https://github.com/SeferDesign/app-utils` and link `SDCUpdate` to the app target. Ask for a version range up to `3000.0.0` (`"2027.1.1"..<"3000.0.0"` in a `Package.swift`): the version is the date, so "up to next major" stops at the end of the year.
 2. **App group.** Add `$(DEVELOPMENT_TEAM).com.seferdesign.update` to the Mac app's `com.apple.security.application-groups` entitlement, and the same string to Info.plist as `SDCUpdateGroup`.
 3. **Version.** Stamp `SDCVersion` in Info.plist with `sdc-update version <checkout>` (the release, or `dev-<commit>`), and `SDCBranch` with `sdc-update version <checkout> --branch` (optional).
 4. **Icons.** The asset catalog needs the Lucide icons `package`, `code-xml`, `download`, `hourglass`, `circle-check` and `triangle-alert`.
