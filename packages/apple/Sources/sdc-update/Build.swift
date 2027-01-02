@@ -69,8 +69,12 @@ final class Build: Sendable {
 
     static func quote(_ text: String) -> String { "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'" }
 
-    /// Everything the script prints is kept in `output`, replacing what the last one left.
-    init(repo: URL, script: String, progress: BuildProgress, output log: URL) throws {
+    /// Far longer than any build takes: one still running is stuck (a pull that hangs, a password prompt).
+    static let limit: TimeInterval = 30 * 60
+
+    /// Everything the script prints is kept in `output`, replacing what the last one left. A script still running after `timeout`
+    /// is killed.
+    init(repo: URL, script: String, progress: BuildProgress, output log: URL, timeout: TimeInterval = Build.limit) throws {
         self.progress = progress
         let process = Process()
         process.executableURL = URL(filePath: "/bin/sh")
@@ -82,6 +86,16 @@ final class Build: Sendable {
         process.standardError = FileHandle.nullDevice
         process.standardInput = FileHandle.nullDevice
         try process.run()
+        let expired = Mutex(false)
+        let pid = process.processIdentifier
+        let timer = DispatchSource.makeTimerSource(queue: .global())
+        timer.schedule(deadline: .now() + timeout)
+        timer.setEventHandler {
+            expired.withLock { $0 = true }
+            // The whole group: what the script started holds the pipe open.
+            kill(-pid, SIGKILL)
+        }
+        timer.resume()
         // Without its log an update still runs.
         FileManager.default.createFile(atPath: log.path, contents: nil)
         let kept = try? FileHandle(forWritingTo: log)
@@ -108,7 +122,10 @@ final class Build: Sendable {
             close(output)
             try? kept?.close()
             process.waitUntilExit()
-            let result: Result<Void, Failure> = process.terminationStatus == 0 ? .success(()) : .failure(Failure(Self.tail(said)))
+            timer.cancel()
+            // A script that ended well and left something holding the pipe until the limit still ended well.
+            let why = expired.withLock({ $0 }) ? "The update did not finish in time." : Self.tail(said)
+            let result: Result<Void, Failure> = process.terminationStatus == 0 ? .success(()) : .failure(Failure(why))
             ended.withLock { $0 = result }
         }
     }

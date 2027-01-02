@@ -43,6 +43,24 @@ private func version(_ app: URL) throws -> String { try String(contentsOf: app.a
     #expect(!FileManager.default.fileExists(atPath: old.path))
 }
 
+@Test func aCopyThatFailsAsksNothingToQuit() throws {
+    let root = URL.temporaryDirectory.appending(path: "replace-\(UUID().uuidString)", directoryHint: .isDirectory)
+    let built = try app("built/Example.app", in: root, version: "2")
+    let installed = try app("Applications/Example.app", in: root, version: "1")
+    let process = try start(installed)
+    defer { process.terminate() }
+    // A file that cannot be read fails the copy.
+    try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: built.appending(path: "Contents/MacOS/Example").path)
+
+    var asked: [pid_t] = []
+    var replacement = Replacement(source: built, destination: installed)
+    replacement.askToQuit = { asked.append($0) }
+    #expect(throws: Failure.self) { try replacement.run() }
+    #expect(asked.isEmpty)
+    #expect(try version(installed) == "1")
+    #expect(try FileManager.default.contentsOfDirectory(atPath: installed.deletingLastPathComponent().path) == ["Example.app"])
+}
+
 @Test func anAppThatWillNotQuitIsLeftAsItWas() throws {
     let root = URL.temporaryDirectory.appending(path: "replace-\(UUID().uuidString)", directoryHint: .isDirectory)
     let built = try app("built/Example.app", in: root, version: "2")

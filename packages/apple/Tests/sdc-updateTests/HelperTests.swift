@@ -60,6 +60,16 @@ private let app = "com.example.app"
     #expect(throws: (any Error).self) { try w.registry.register(app: app, repo: w.clone, make: "x; rm -rf /") }
 }
 
+@Test func aBuildThatHangsIsStopped() async throws {
+    let w = try world()
+    let build = try Build(repo: w.clone, script: "echo stuck; sleep 60", progress: BuildProgress(name: "App", expected: 1),
+                          output: w.clone.appending(path: "../build.log"), timeout: 1)
+    let started = Date()
+    while build.result == nil, Date().timeIntervalSince(started) < 20 { try await Task.sleep(for: .milliseconds(50)) }
+    guard case .failure(let failure) = build.result else { Issue.record("still running"); return }
+    #expect(failure.description.contains("in time"))
+}
+
 @Test func aRequestTheAppGaveUpOnIsNotActedOn() throws {
     let w = try world()
     try w.registry.register(app: app, repo: w.clone, make: "install-mac")
